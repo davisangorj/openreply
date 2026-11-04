@@ -1608,7 +1608,7 @@ async function recordWorkerFailure(
 export function createDMWorker(): Worker<DmQueueJob> {
   const worker = new Worker<DmQueueJob>("dm-processing", processJob, {
     connection: getRedisConnection(),
-    concurrency: 1, limiter: { max: 1, duration: 45000 },
+    concurrency: 2, limiter: { max: 1, duration: 6000 },
     settings: {
       backoffStrategy: (attemptsMade: number) =>
         BACKOFF_DELAYS[Math.min(attemptsMade - 1, BACKOFF_DELAYS.length - 1)],
