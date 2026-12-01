@@ -62,31 +62,19 @@ export async function getRecentMediaComments({
     .slice(0, max);
 }
 
-export async function getUserMedia({
-  context,
-  limit = 25,
-}: {
-  context: InstagramContext;
-  limit?: number;
-}): Promise<meta.InstagramMedia[]> {
-  if (context.provider === "META")
-    return meta.getUserMedia(context.accessToken, limit);
-  const result = await zernioRequest<{
-    posts: {
-      id: string;
-      message: string;
-      createdTime: string;
-      picture?: string;
-      permalink?: string;
-      mediaType: string;
-      likeCount?: number;
-      commentCount?: number;
-    }[];
-  }>({
-    apiKey: context.apiKey,
-    path: `/accounts/${encodeURIComponent(context.accountId)}/posts`,
-  });
-  return result.posts.slice(0, limit).map((p) => ({
+type ZernioPost = {
+  id: string;
+  message: string;
+  createdTime: string;
+  picture?: string;
+  permalink?: string;
+  mediaType: string;
+  likeCount?: number;
+  commentCount?: number;
+};
+
+function toInstagramMedia(p: ZernioPost): meta.InstagramMedia {
+  return {
     id: p.id,
     caption: p.message,
     timestamp: p.createdTime,
@@ -105,7 +93,23 @@ export async function getUserMedia({
         : undefined,
     like_count: p.likeCount,
     comments_count: p.commentCount,
-  }));
+  };
+}
+
+export async function getUserMedia({
+  context,
+  limit = 25,
+}: {
+  context: InstagramContext;
+  limit?: number;
+}): Promise<meta.InstagramMedia[]> {
+  if (context.provider === "META")
+    return meta.getUserMedia(context.accessToken, limit);
+  const result = await zernioRequest<{ posts: ZernioPost[] }>({
+    apiKey: context.apiKey,
+    path: `/accounts/${encodeURIComponent(context.accountId)}/posts`,
+  });
+  return result.posts.slice(0, limit).map(toInstagramMedia);
 }
 
 export async function getAllUserMedia({
@@ -115,9 +119,36 @@ export async function getAllUserMedia({
   context: InstagramContext;
   max?: number;
 }) {
-  return context.provider === "META"
-    ? meta.getAllUserMedia(context.accessToken, max)
-    : getUserMedia({ context, limit: max });
+  if (context.provider === "META")
+    return meta.getAllUserMedia(context.accessToken, max);
+  // Zernio returns the newest 25 posts by default; page with its cursor (100 max per page).
+  const posts: ZernioPost[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const query = new URLSearchParams({
+      limit: "100",
+      ...(cursor ? { cursor } : {}),
+    });
+    const page = await zernioRequest<{
+      posts: ZernioPost[];
+      pagination?: {
+        hasMore?: boolean;
+        nextCursor?: string | null;
+        cursor?: string | null;
+      };
+    }>({
+      apiKey: context.apiKey,
+      path: `/accounts/${encodeURIComponent(context.accountId)}/posts?${query}`,
+    });
+    posts.push(...page.posts);
+    cursor = page.pagination?.hasMore
+      ? (page.pagination.nextCursor ?? page.pagination.cursor ?? undefined)
+      : undefined;
+    if (!cursor || seen.has(cursor)) break;
+    seen.add(cursor);
+  } while (posts.length < max);
+  return posts.slice(0, max).map(toInstagramMedia);
 }
 
 export async function getUserInfo({
