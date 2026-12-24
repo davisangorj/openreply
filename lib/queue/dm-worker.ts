@@ -322,6 +322,12 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
   });
 
   for (const automation of automations) {
+    // Zernio reports the account owner under a different id than instagramId, so
+    // the id checks upstream miss our own public replies; the username matches.
+    if (commenterName && commenterName === automation.instagramAccount.username) {
+      continue;
+    }
+
     // "Any word" campaigns fire on every comment; otherwise require a keyword hit.
     const matchResult = automation.matchAnyWord
       ? { matched: true, matchedKeyword: null }

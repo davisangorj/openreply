@@ -397,6 +397,23 @@ describe("DM Worker — Full Pipeline", () => {
     expect(mockReserveWorkspaceDMSend).not.toHaveBeenCalled();
   });
 
+  it("should ignore the account's own public replies, even under another id", async () => {
+    mockPrisma.automation.findMany.mockResolvedValue([
+      {
+        ...mockAutomation,
+        instagramAccount: { ...mockAutomation.instagramAccount, username: "my_shop" },
+      },
+    ]);
+    const processor = getProcessor();
+
+    await processor(createMockJob({ ...mockJobData, commenterId: "other_id", commenterName: "my_shop" }));
+    expect(mockSendPrivateReply).not.toHaveBeenCalled();
+    expect(mockReserveWorkspaceDMSend).not.toHaveBeenCalled();
+
+    await processor(createMockJob());
+    expect(mockSendPrivateReply).toHaveBeenCalledTimes(1);
+  });
+
   it("should skip duplicate comments already sent", async () => {
     mockPrisma.dmLog.findUnique.mockResolvedValue({
       id: "existing_log",
